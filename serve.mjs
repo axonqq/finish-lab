@@ -5,9 +5,10 @@ import { pathToFileURL } from 'node:url';
 
 const allowed = new Set([
   'index.html','app.js','style.css','models.js','studio.js','settings.js','three-webgl.js',
-  't-camera.png','t-radio.png','t-lamp.png','t-watch.png'
+  't-camera.png','t-radio.png','t-lamp.png','t-watch.png',
+  ...['camera','lamp','watch','radio'].flatMap(id=>[id+'-a.jpg',id+'-b.jpg'])
 ]);
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg'};
 export function listen(port=0) {
   const server=createServer(async(req,res)=>{
     const pathname=(req.url||'/').split('?')[0];

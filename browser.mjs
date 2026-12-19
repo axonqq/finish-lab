@@ -16,6 +16,7 @@ export async function inStudio(params,job) {
     await page.route(/^https?:/,route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.goto(origin+'/?'+new URLSearchParams(params));
     await page.waitForSelector('html[data-ready=true]',{timeout:30000});
+    if(await page.locator('html').getAttribute('data-mode')!=='live')throw new Error('The renderer needs WebGL 2. Install Playwright Chromium with SwiftShader support.');
     const result=await job(page,origin);
     if(errors.length)throw new Error(errors.join('\n'));
     return result;

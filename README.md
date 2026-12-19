@@ -1,6 +1,6 @@
 # Finish Lab
 
-What changes when you move a single roughness slider?
+**[Open the brass lamp in Finish Lab](https://axonqq.github.io/finish-lab/?model=lamp&metal=brass&a=0.14&b=0.68)** · Drag the divider to compare two finishes.
 
 ![One brass dome lamp rendered three times with roughness 0.14, 0.41 and 0.68](lamp.jpg)
 
@@ -9,6 +9,8 @@ The same lamp, the same camera and the same light. Look at the white rectangle r
 **[Download the studio](https://github.com/axonqq/finish-lab/archive/refs/heads/main.zip)** · [Try the experiment](#try-the-experiment) · [Bring your own GLB](#bring-your-own-glb) · [Render from the terminal](#render-from-the-terminal) · [Codex prompts](PROMPTS.md)
 
 Unzip the folder and open **index.html** in a recent browser with WebGL 2. The viewer works offline. No install, API key or account required.
+
+Without WebGL 2 you can still compare and download two saved renders per subject. Each pair uses a fixed material and light at roughness 0.14 and 0.68. Live editing, custom GLB files and the pixel test require the 3D renderer. [Try the saved renders](https://axonqq.github.io/finish-lab/?model=lamp&preview=1).
 
 ![Finish Lab showing a nickel camera with two roughness settings in a split view](studio.jpg)
 

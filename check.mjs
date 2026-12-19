@@ -81,4 +81,28 @@ await inStudio({model:'lamp',metal:'brass',a:.14,b:.68},async(page,origin)=>{
   await page.setViewportSize({width:375,height:812});await wait();
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Small-screen reflow');
   console.log('OK: four models, A/B controls, camera, shared URL, local GLB, error recovery, PNG, JSON and mobile layout.');
+  await page.goto(origin+'/?model=lamp&preview=1');
+  const ready=()=>page.waitForSelector('html[data-mode=preview][data-ready=true]');
+  await ready();
+  assert(await page.locator('#a').isHidden());
+  assert(await page.locator('#open').isHidden());
+  assert.equal(await page.locator('#subjectName').textContent(),'Dome lamp');
+  await click('[data-view=b]');assert(await page.locator('#wipe').isHidden());
+  await page.locator('#frame').press('ArrowLeft');await wait();
+  assert.equal(await page.locator('#split').inputValue(),'47.5');
+  for(const id of ['camera','watch','lamp','radio']){
+    await click('[data-model='+id+']');await ready();
+    assert.equal(await page.locator('[data-model='+id+']').getAttribute('aria-pressed'),'true');
+  }
+  await click('#export');
+  const got=page.waitForEvent('download');await page.locator('[data-shot=b]').click();
+  const download=await got;assert.equal(download.suggestedFilename(),'radio-b.jpg');
+  assert.deepEqual(await readFile(await download.path()),await readFile(new URL('radio-b.jpg',import.meta.url)));
+  await page.keyboard.press('Escape');
+  await page.route('**/camera-b.jpg',r=>r.abort());
+  await click('[data-model=camera]');
+  await page.waitForFunction(()=>document.querySelector('#loading').textContent.includes('unavailable'));
+  await click('[data-model=lamp]');await ready();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Small-screen preview');
+  console.log('OK: saved pairs, keyboard controls, JPEG download and missing file recovery.');
 });

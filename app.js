@@ -4,14 +4,17 @@
   const F=window.FinishSettings;
   const canvas=$('#frame'), stage=$('#stage'), modal=$('#exports'), msg=$('#feedback');
   const loading=$('#loading');
-  let lab;
-  try {
-    lab=createStudio();
-  } catch(e) {
-    loading.textContent='The studio needs WebGL 2 and the bundled scripts. Enable hardware acceleration or open the full project in a current browser.';
-    document.querySelectorAll('button').forEach(b=>b.disabled=true);
+  if(!F){
+    loading.textContent='Settings unavailable. Reload the page or open index.html in the complete project folder.';
     return;
   }
+  const forced=new URLSearchParams(location.search).get('preview')==='1';
+  let lab, images, request=0;
+  if(!forced){
+    try { lab=createStudio() }
+    catch(e){ console.warn('Live renderer unavailable. Using the saved pairs.',e) }
+  }
+  document.documentElement.dataset.mode=lab?'live':'preview';
   const parseURL=()=>F.parse(Object.fromEntries(new URLSearchParams(location.search)));
   let state=parseURL(), queued=false, busy=false, fileName='', targetName='';
   const stageButtons=[...document.querySelectorAll('[data-model],[data-light],[data-metal],[data-view]')];
@@ -38,7 +41,41 @@
     $('#targetRow').hidden=!custom;
     $('#localFile').setAttribute('aria-pressed',String(custom));
     $('#link').hidden=custom||location.protocol==='file:';
-    canvas.setAttribute('aria-label',($('#subjectName').textContent)+', '+F.metals[s.metal][0]+'. Arrow keys rotate. Plus and minus zoom. Home resets the camera.');
+    const help=lab?'Arrow keys rotate. Plus and minus zoom. Home resets the camera.':'Use left and right arrows to compare saved images. Home centers the split.';
+    canvas.setAttribute('aria-label',$('#subjectName').textContent+', '+F.metals[s.metal][0]+'. '+help);
+  }
+  // Keep the comparison usable on devices where a WebGL context cannot be created.
+  async function loadPair(model){
+    const ticket=++request;
+    const [metal,light]={camera:['nickel','studio'],lamp:['brass','studio'],watch:['brass','day'],radio:['copper','studio']}[model];
+    state=F.parse({model,metal,light,view:state.view,split:state.split,a:.14,b:.68});
+    images=null;
+    document.documentElement.dataset.ready='false';
+    loading.hidden=false;loading.textContent='Loading saved renders…';
+    $('#overlay').hidden=true;$('#export').disabled=true;
+    $('#manual').hidden=true;msg.textContent='';
+    $('#metalName').textContent=F.metals[metal][0];
+    $('#savedLight').textContent=light==='day'?'Daylight':'Studio';
+    refresh();
+    try{
+      const pair=await Promise.all(['a','b'].map(async key=>{
+        const img=new Image();img.src=model+'-'+key+'.jpg';await img.decode();return img;
+      }));
+      if(ticket!==request)return;
+      images=pair;$('#export').disabled=false;redraw();
+    }catch{
+      if(ticket===request)loading.textContent='Saved images unavailable. Pick another subject or select this one to retry.';
+    }
+  }
+  function drawPair(w,h){
+    const ctx=canvas.getContext('2d');
+    const width=Math.min(w,4*h/3),height=width*.75;
+    const draw=i=>ctx.drawImage(images[i],(w-width)/2,(h-height)/2,width,height);
+    ctx.fillStyle='#272727';ctx.fillRect(0,0,w,h);
+    draw(state.view==='b'?1:0);
+    if(state.view==='split'){
+      ctx.save();ctx.beginPath();ctx.rect(w*state.split,0,w,h);ctx.clip();draw(1);ctx.restore();
+    }
   }
   function paint() {
     queued=false;
@@ -46,7 +83,9 @@
     const scale=Math.min(2,devicePixelRatio||1,2000/Math.max(rect.width,rect.height));
     const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-    lab.draw(canvas,state);
+    if(lab)lab.draw(canvas,state);
+    else if(images)drawPair(w,h);
+    else return;
     $('#overlay').hidden=false;loading.hidden=true;
     document.documentElement.dataset.ready='true';
   }
@@ -58,6 +97,7 @@
     refresh();redraw();msg.textContent='';$('#manual').hidden=true;
   }
   function home(id=state.model) {
+    if(!lab)return loadPair(id);
     const [yaw,pitch]=F.poses[id];change({model:id,yaw,pitch,zoom:1});
   }
   function turn(dx,dy){
@@ -76,6 +116,13 @@
   $('#minus').onclick=()=>zoom(1/1.16);
   $('#plus').onclick=()=>zoom(1.16);
   canvas.addEventListener('keydown',e=>{
+    if(!lab){
+      if(['ArrowLeft','ArrowRight','Home'].includes(e.key)){
+        e.preventDefault();
+        change({view:'split',split:e.key==='Home'?.5:state.split+(e.key==='ArrowLeft'?-.025:.025)});
+      }
+      return;
+    }
     const action={ArrowLeft:()=>turn(-5,0),ArrowRight:()=>turn(5,0),ArrowUp:()=>turn(0,5),
       ArrowDown:()=>turn(0,-5),Home:()=>home(),'+':()=>zoom(1.12),'=':()=>zoom(1.12),'-':()=>zoom(1/1.12)}[e.key];
     if(action){e.preventDefault();action()}
@@ -84,7 +131,8 @@
   canvas.addEventListener('pointerdown',e=>{
     if(drag||e.button!==0)return;
     const pos=canvas.getBoundingClientRect();
-    const divider=state.view==='split' && Math.abs(e.clientX-pos.left-state.split*pos.width)<23;
+    const divider=!lab||(state.view==='split' && Math.abs(e.clientX-pos.left-state.split*pos.width)<23);
+    if(!lab)change({view:'split',split:(e.clientX-pos.left)/pos.width});
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,divider,pos};canvas.setPointerCapture(e.pointerId);
   });
   canvas.onpointermove=e=>{
@@ -95,7 +143,7 @@
   };
   canvas.onlostpointercapture=()=>{drag=undefined};
   canvas.onwheel=e=>{
-    if(e.ctrlKey||e.metaKey||matchMedia('(max-width:780px)').matches)return;
+    if(!lab||e.ctrlKey||e.metaKey||matchMedia('(max-width:780px)').matches)return;
     e.preventDefault();zoom(Math.exp(-F.clamp(e.deltaY,-150,150)*.001));
   };
   async function copy(text) {
@@ -109,6 +157,34 @@
     url.search=new URLSearchParams(state);url.hash='';
     copy(url.href);
   };
+  if(!lab){
+    for(const sel of ['#open','.orbit','.metal','#swap','#a','.lights']){
+      const el=$(sel);
+      if(sel==='#a'||sel==='.lights')el.closest('section').hidden=true;
+      else el.hidden=true;
+    }
+    const box=$('#metalName').closest('section');
+    const row=document.createElement('div');row.className='line';
+    row.innerHTML='<h2>Lighting</h2><span id="savedLight"></span>';box.append(row);
+    const note=document.createElement('p');
+    note.textContent='Drag across the image to compare roughness 0.14 and 0.68. These are saved renders. Live 3D controls and GLB import require WebGL 2.';
+    box.append(note);
+    canvas.style.cursor='ew-resize';
+    $('#export').onclick=()=>modal.showModal();
+    $('#report').textContent='Saved studio renders at 1600 × 1200 pixels each.';
+    for(const btn of modal.querySelectorAll('[data-shot]')){
+      const k=btn.dataset.shot;
+      if(k!=='a'&&k!=='b'){btn.hidden=true;continue}
+      btn.querySelector('span').textContent='JPG';
+      btn.onclick=()=>{
+        const link=document.createElement('a');
+        link.download=state.model+'-'+k+'.jpg';link.href=link.download;link.click();
+      };
+    }
+    new ResizeObserver(redraw).observe(stage);
+    loadPair(state.model);
+    return;
+  }
   $('#open').onclick=()=>$('#upload').click();
   $('#upload').addEventListener('change',async e=>{
     const file=e.target.files[0];if(!file)return;
