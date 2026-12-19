@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161719">
+  <meta name="description" content="Compare two finishes on the same product. Four 3D models, local GLB import, split view and repeatable rendering.">
+  <title>Finish Lab · 3D material comparison</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="three-webgl.js"></script>
+  <script defer src="settings.js"></script>
+  <script defer src="models.js"></script>
+  <script defer src="studio.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1><svg aria-hidden="true" width="32" height="32" viewBox="0 0 36 36" fill="none">
+    <path d="M16.5 2a16 16 0 0 0 0 32Z" fill="#ff854d"/>
+    <path d="M20 2v32M24 4v28M28 6v24M32 11v14" stroke="#ff854d" stroke-width="2.2"/>
+  </svg>Finish Lab</h1>
+  <a id="repo" href="https://github.com/axonqq/finish-lab" target="_blank" rel="noopener">GitHub ↗</a>
+  <div class="actions">
+    <button id="open" class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h7l3 3h8v11H3Z"/></svg>Open GLB</button>
+    <input id="upload" type="file" accept=".glb,model/gltf-binary" aria-label="Choose local GLB" hidden>
+    <button id="export" class="accent" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Export</button>
+  </div>
+</header>
+<main>
+  <section id="stage" aria-label="Interactive product view">
+    <canvas id="frame" width="960" height="800" aria-label="3D model, drag to orbit. Use arrow keys to rotate, plus and minus to zoom and Home to reset." tabindex="0"></canvas>
+    <div id="overlay" hidden>
+      <div id="wipe">
+        <input type="range" min="4" max="96" step="0.1" value="50" id="split" aria-label="Move comparison divider">
+        <span aria-hidden="true"><svg viewBox="0 0 32 24"><path d="m11 7-5 5 5 5m10-10 5 5-5 5"/></svg></span>
+      </div>
+      <div id="capA" class="cap">A <span id="va"></span></div>
+      <div id="capB" class="cap">B <span id="vb"></span></div>
+      <div class="modes" role="group" aria-label="Preview mode">
+        <button data-view="a" aria-label="View finish A">A</button>
+        <button data-view="split">Split</button>
+        <button data-view="b" aria-label="View finish B">B</button>
+      </div>
+      <div class="orbit">
+        <button id="minus" aria-label="Zoom out">−</button>
+        <button id="home" aria-label="Reset camera"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9a9 9 0 1 1 1.8 8M3 3v6h6"/></svg></button>
+        <button id="plus" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+    <p id="loading" role="status">Preparing the studio…</p>
+    <noscript>Enable JavaScript to render the models locally.</noscript>
+  </section>
+  <aside aria-label="Finish settings">
+    <section>
+      <div class="line"><h2>Subject</h2><span id="subjectName"></span></div>
+      <div class="thumbs" role="group" aria-label="Models">
+        <button data-model="camera" aria-label="Rangefinder"><img width="320" height="245" src="t-camera.png" alt=""></button>
+        <button data-model="lamp" aria-label="Dome lamp"><img width="320" height="245" src="t-lamp.png" alt=""></button>
+        <button data-model="watch" aria-label="Field watch"><img width="320" height="245" src="t-watch.png" alt=""></button>
+        <button data-model="radio" aria-label="FM radio"><img width="320" height="245" src="t-radio.png" alt=""></button>
+      </div>
+      <div id="local" hidden><button id="localFile"></button>
+        <label id="targetRow">Replace material<select id="target"></select></label>
+      </div>
+    </section>
+    <section>
+      <div class="line"><h2>Metal</h2><span id="metalName"></span></div>
+      <div class="metal" role="group" aria-label="Metal">
+        <button data-metal="nickel" aria-label="Nickel"></button>
+        <button data-metal="brass" aria-label="Brass"></button>
+        <button data-metal="copper" aria-label="Copper"></button>
+        <button data-metal="steel" aria-label="Blue steel"></button>
+        <button data-metal="carbon" aria-label="Graphite"></button>
+      </div>
+    </section>
+    <section>
+      <div class="line"><h2>Roughness</h2><button id="swap" class="text">Swap A/B</button></div>
+      <div class="setting"><label for="a">A</label><input id="a" type="range" min="0" max="1" step=".01" aria-label="Roughness A"><output for="a"></output></div>
+      <div class="setting"><label for="b">B</label><input id="b" type="range" min="0" max="1" step=".01" aria-label="Roughness B"><output for="b"></output></div>
+      <div class="scale"><span>Polished</span><span>Matte</span></div>
+    </section>
+    <section>
+      <div class="line"><h2>Lighting</h2></div>
+      <div class="lights" role="group" aria-label="Light rig">
+        <button data-light="studio">Studio</button><button data-light="day">Daylight</button><button data-light="ember">Ember</button>
+      </div>
+    </section>
+    <section class="share">
+      <button id="prompt"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="13" height="14" rx="2"/><path d="M16 4V3H3v13h1"/></svg>Copy prompt for Codex</button>
+      <button id="link" class="text">Copy scene link</button>
+      <p role="status" id="feedback"></p>
+      <textarea id="manual" rows="5" aria-label="Copy manually" readonly hidden></textarea>
+    </section>
+  </aside>
+</main>
+<dialog id="exports">
+  <form method="dialog"><h2>Export</h2><button aria-label="Close dialog">×</button></form>
+  <button data-shot="split">Split image <span>2400 × 1800</span></button>
+  <button data-shot="sheet">Three finishes <span>3000 × 1076</span></button>
+  <button data-shot="a">Finish A <span>2400 × 1800</span></button>
+  <button data-shot="b">Finish B <span>2400 × 1800</span></button>
+  <button data-shot="json">Scene settings <span>JSON</span></button>
+  <button data-shot="check">Test repeatability <span>960 × 720</span></button>
+  <p id="report" role="status">Images are exported as PNG. The repeat test compares two renders of finish A on this device.</p>
+</dialog>
+</body></html>
